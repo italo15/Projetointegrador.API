@@ -1,5 +1,10 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Projetointegrador.API.Data;
+using Projetointegrador.API.Models;
+using Projetointegrador.API.Models.DTO;
 using System.Security.Cryptography.X509Certificates;
+using System.Threading.Tasks;
 
 namespace Projetointegrador.API.Controllers
 {
@@ -12,27 +17,29 @@ namespace Projetointegrador.API.Controllers
 
     public class ClienteController : ControllerBase
     {
-        //Annotation que referencia o metodo Get.
-        [HttpGet("GetAll")]
-        public IActionResult GetAllClientes()
-        {
-            //Ultilizando, por enquanto, dados mockados.
-            var clientes = new[] {
+        private readonly AppDbContext _clienteDbContext;
 
-            new { Id = 1, Nome = "Ítalo Vinicius Cardoso Freire", Email = "Italovinicius2778@gmail.com" },
-            new { Id = 2, Nome = "Lucas Torino Da Cunha", Email = "LucasTorinoDaCunha3889@gmail.com" },
-            new { Id = 3, Nome = "Luiz Leite da Silva", Email = "LuizLeitedaSilva49910@gmail.com" },
-            };
+        public ClienteController(AppDbContext context) {
 
-            //Retorna HTTTP 200 - Sucesso - Retorna dados no body(corpo da reposta) com JSON.
-
-            return Ok("Clientes retornados com sucesso!");
-
+            _clienteDbContext = context;
 
         }
-        
-        [HttpGet("GetById/{id}")]
-        public IActionResult GetById([FromRoute]int id) {
+
+        //Annotation que referencia o metodo Get.
+        [HttpGet("GetAll")]
+        public async Task<IActionResult> GetAllClientes()
+        {
+
+            List<ClienteModel> listaCliente = await _clienteDbContext.Cliente.
+                Include(cliente => cliente.Endereco).
+                ToListAsync();
+
+            return Ok(listaCliente);
+        }
+
+        [HttpGet("{id}")]
+        public IActionResult GetById([FromBody] int id)
+        {
 
             var clientes = new[] {
             new { Id = 1, Nome = "Ítalo Vinicius Cardoso Freire", Email = "Italovinicius2778@gmail.com" },
@@ -50,16 +57,54 @@ namespace Projetointegrador.API.Controllers
                 return BadRequest(
 
                     //Retorna em formato JSON
-                    new { 
+                    new
+                    {
                         Erro = true,
-                        Mensagem = $"O Cliente com o id {id} não foi encontrado!" }
+                        Mensagem = $"O Cliente com o id {id} não foi encontrado!"
+                    }
 
-                    );
+                );
             }
-
             //Retorna o cliente encontrado no formato JSON
             return Ok(cliente);
+        }
+
+          public async Task<IActionResult> CreateCliente([FromBody] CriarClienteDTO dadosCliente)
+          {
+
+            if (!ModelState.IsValid)
+            {
+
+                return BadRequest(ModelState);
+
+            }
+
+            ClienteModel? clienteEncontrado = await _clienteDbContext.Cliente.FirstOrDefaultAsync( cliente => cliente.CPF == dadosCliente.CPF);
+
+            if (clienteEncontrado != null)
+            {
+                return BadRequest($"Já existe um cliente cadastrado com esse CPF{dadosCliente}");
+            }
+
+            ClienteModel cliente = new ClienteModel
+            {
+                Nome = dadosCliente.Nome,
+                Email = dadosCliente.Email,
+                CPF = dadosCliente.CPF
+            };
+
+            _clienteDbContext.Cliente.Add(cliente);
+            int resultadoGravacao = await _clienteDbContext.SaveChangesAsync();
+
+            if (resultadoGravacao > 0)
+                return Created();
+
+            return BadRequest("erro ao criar cliente");
+            
 
         }
+
     }
 }
+
+
